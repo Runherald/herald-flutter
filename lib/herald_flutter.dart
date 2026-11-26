@@ -1,0 +1,274 @@
+/// Herald for Flutter: a thin wrapper over the native Herald iOS and Android SDKs.
+///
+/// Every call goes to the native SDK, which queues it, runs it in order and never throws. See README.md.
+library;
+
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+
+/// Which device data tiers are sent.
+enum DeviceDataCollection { standard, minimal }
+
+/// Lowest level the native SDK logs.
+enum HeraldLogLevel { none, error, warning, info, debug }
+
+/// What to do with an in-app message that is about to show.
+enum InAppMessageDisplayChoice { display, later, discard }
+
+/// Settings for [Herald.configure]. A null field keeps the native SDK's default.
+class HeraldOptions {
+  const HeraldOptions({
+    this.deviceDataCollection,
+    this.flushInterval,
+    this.flushAt,
+    this.foregroundSessionTimeout,
+    this.backgroundSessionTimeout,
+    this.inAppMinimumInterval,
+    this.logLevel,
+    this.trackLifecycleEvents,
+    this.trackDeepLinks,
+    this.trackDeepLinkQuery,
+    this.trackExternalPushes,
+    this.crashReports,
+  });
+
+  final DeviceDataCollection? deviceDataCollection;
+  final Duration? flushInterval;
+  final int? flushAt;
+
+  /// Android rounds session timeouts down to whole minutes.
+  final Duration? foregroundSessionTimeout;
+  final Duration? backgroundSessionTimeout;
+  final Duration? inAppMinimumInterval;
+  final HeraldLogLevel? logLevel;
+  final bool? trackLifecycleEvents;
+  final bool? trackDeepLinks;
+  final bool? trackDeepLinkQuery;
+  final bool? trackExternalPushes;
+
+  /// iOS only (MetricKit crash and hang reports). Ignored on Android.
+  final bool? crashReports;
+
+  Map<String, Object?> toMap() => {
+        'deviceDataCollection': deviceDataCollection?.name,
+        'flushInterval': flushInterval?.inSeconds,
+        'flushAt': flushAt,
+        'foregroundSessionTimeout': foregroundSessionTimeout?.inSeconds,
+        'backgroundSessionTimeout': backgroundSessionTimeout?.inSeconds,
+        'inAppMinimumInterval': inAppMinimumInterval?.inSeconds,
+        'logLevel': logLevel?.name,
+        'trackLifecycleEvents': trackLifecycleEvents,
+        'trackDeepLinks': trackDeepLinks,
+        'trackDeepLinkQuery': trackDeepLinkQuery,
+        'trackExternalPushes': trackExternalPushes,
+        'crashReports': crashReports,
+      }..removeWhere((_, v) => v == null);
+}
+
+/// A content card, as the native SDK holds it.
+class ContentCard {
+  ContentCard.fromMap(Map<Object?, Object?> m)
+      : id = m['id'] as String,
+        type = m['type'] as String,
+        title = m['title'] as String?,
+        body = m['body'] as String?,
+        cta = m['cta'] as String?,
+        imageUrl = m['imageUrl'] as String?,
+        url = m['url'] as String?,
+        extras = Map<String, Object?>.from((m['extras'] as Map?) ?? const {}),
+        pinned = m['pinned'] as bool? ?? false,
+        dismissible = m['dismissible'] as bool? ?? false,
+        categories = List<String>.from((m['categories'] as List?) ?? const []),
+        createdAt = DateTime.fromMillisecondsSinceEpoch(m['createdAt'] as int),
+        expiresAt = m['expiresAt'] == null ? null : DateTime.fromMillisecondsSinceEpoch(m['expiresAt'] as int),
+        viewed = m['viewed'] as bool? ?? false,
+        clicked = m['clicked'] as bool? ?? false,
+        dismissed = m['dismissed'] as bool? ?? false,
+        decisionId = m['decisionId'] as String?,
+        videoUrl = m['videoUrl'] as String?,
+        videoAutoplay = m['videoAutoplay'] as bool? ?? false;
+
+  final String id;
+
+  /// `classic`, `captioned_image` or `image_only`.
+  final String type;
+  final String? title, body, cta, imageUrl, url;
+  final Map<String, Object?> extras;
+  final bool pinned, dismissible;
+  final List<String> categories;
+  final DateTime createdAt;
+  final DateTime? expiresAt;
+  final bool viewed, clicked, dismissed;
+  final String? decisionId;
+  final String? videoUrl;
+  final bool videoAutoplay;
+}
+
+/// An in-app message about to show, passed to the handler set with [Herald.setInAppMessageHandler].
+/// The native presenter draws it; this is what you need to decide.
+class InAppMessage {
+  InAppMessage.fromMap(Map<Object?, Object?> m)
+      : id = m['id'] as String,
+        type = m['type'] as String,
+        priority = m['priority'] as int? ?? 0,
+        header = m['header'] as String?,
+        body = m['body'] as String?,
+        imageUrl = m['imageUrl'] as String?,
+        decisionId = m['decisionId'] as String?;
+
+  final String id;
+
+  /// `slideup`, `modal`, `full` or `html`.
+  final String type;
+  final int priority;
+  final String? header, body, imageUrl, decisionId;
+}
+
+/// Decides whether a triggered in-app message shows now, later or never.
+typedef InAppMessageHandler = FutureOr<InAppMessageDisplayChoice> Function(InAppMessage message);
+
+/// The Herald SDK. All members are static; names match the native SDKs.
+class Herald {
+  Herald._();
+
+  static const MethodChannel _channel = MethodChannel('herald_flutter');
+
+  static final StreamController<List<ContentCard>> _cards = StreamController<List<ContentCard>>.broadcast();
+  static InAppMessageHandler? _inAppHandler;
+  static bool _listening = false;
+
+  static void _listen() {
+    if (_listening) return;
+    _listening = true;
+    _channel.setMethodCallHandler((call) async {
+      switch (call.method) {
+        case 'contentCardsChanged':
+          _cards.add(_cardList(call.arguments));
+          return null;
+        case 'shouldDisplayInAppMessage':
+          final handler = _inAppHandler;
+          if (handler == null) return InAppMessageDisplayChoice.display.name;
+          final choice = await handler(InAppMessage.fromMap(call.arguments as Map<Object?, Object?>));
+          return choice.name;
+      }
+      return null;
+    });
+  }
+
+  static List<ContentCard> _cardList(Object? raw) =>
+      [for (final m in (raw as List? ?? const [])) ContentCard.fromMap(m as Map<Object?, Object?>)];
+
+  static Future<void> _call(String method, [Map<String, Object?>? args]) => _channel.invokeMethod<void>(method, args);
+
+  // Setup
+
+  /// Starts the SDK and installs the native default in-app message views. Call once, early in `main()`.
+  /// On Android, also call `Herald.configure` from your `Application.onCreate` (see README) so the SDK sees the
+  /// first activity; this call is then ignored there.
+  static Future<void> configure({
+    required String appKey,
+    required String endpoint,
+    HeraldOptions options = const HeraldOptions(),
+  }) {
+    _listen();
+    return _call('configure', {'appKey': appKey, 'endpoint': endpoint, 'options': options.toMap()});
+  }
+
+  // Identity
+
+  static Future<void> identify(String userId, {Map<String, Object?> traits = const {}}) =>
+      _call('identify', {'userId': userId, 'traits': traits});
+
+  static Future<void> setUserToken(String? token) => _call('setUserToken', {'token': token});
+
+  static Future<void> reset() => _call('reset');
+
+  /// The identified person's User ID (`XXXX-XXXX`), for a "Support ID" line. Null until known.
+  static Future<String?> get heraldId => _channel.invokeMethod<String>('heraldId');
+
+  // Events and attributes
+
+  static Future<void> track(String event, {Map<String, Object?> properties = const {}, String? schemaVersion}) =>
+      _call('track', {'event': event, 'properties': properties, 'schemaVersion': schemaVersion});
+
+  static Future<void> screen(String name, {Map<String, Object?> properties = const {}}) =>
+      _call('screen', {'name': name, 'properties': properties});
+
+  static Future<void> trackPurchase({
+    required String productId,
+    required double price,
+    required String currency,
+    int quantity = 1,
+    Map<String, Object?> properties = const {},
+  }) =>
+      _call('trackPurchase', {
+        'productId': productId,
+        'price': price,
+        'currency': currency,
+        'quantity': quantity,
+        'properties': properties,
+      });
+
+  /// Value: String, num, bool, null or a List of String.
+  static Future<void> setAttribute(String key, Object? value) => _call('setAttribute', {'key': key, 'value': value});
+
+  static Future<void> setAttributes(Map<String, Object?> attributes) =>
+      _call('setAttributes', {'attributes': attributes});
+
+  static Future<void> setEmail(String? email) => _call('setEmail', {'email': email});
+
+  /// E.164, for example `+15551234567`.
+  static Future<void> setPhone(String? phone) => _call('setPhone', {'phone': phone});
+
+  // Data control
+
+  static Future<void> flush() => _call('flush');
+
+  static Future<void> setEnabled(bool enabled) => _call('setEnabled', {'enabled': enabled});
+
+  static Future<bool> get isEnabled async => await _channel.invokeMethod<bool>('isEnabled') ?? false;
+
+  static Future<void> wipeData() => _call('wipeData');
+
+  // Push
+
+  /// Asks for notification permission and records the push subscription. iOS returns whether it was granted;
+  /// Android returns null (the native SDK reads the answer when the prompt closes).
+  static Future<bool?> requestPushAuthorization() => _channel.invokeMethod<bool>('requestPushAuthorization');
+
+  /// Only when another plugin owns push registration: an FCM token on Android, the APNs token as hex on iOS.
+  /// The plugin forwards tokens itself otherwise (see README).
+  static Future<void> setPushToken(String token) => _call('setPushToken', {'token': token});
+
+  // Content cards
+
+  /// The current cards, unexpired and not dismissed, in server order.
+  static Future<List<ContentCard>> get contentCards async =>
+      _cardList(await _channel.invokeMethod<List<Object?>>('contentCards'));
+
+  /// Every change to the cards. Call [configure] first.
+  static Stream<List<ContentCard>> get contentCardsStream => _cards.stream;
+
+  static Future<void> refreshContentCards() => _call('refreshContentCards');
+
+  static Future<void> logImpression(ContentCard card) => _call('logImpression', {'id': card.id});
+
+  static Future<void> logClick(ContentCard card) => _call('logClick', {'id': card.id});
+
+  static Future<void> logDismissal(ContentCard card) => _call('logDismissal', {'id': card.id});
+
+  // In-app messages
+
+  /// Asked before each in-app message shows; null removes it (every message shows). The native SDK keeps the
+  /// message pending while the handler runs; `display` shows it, `later` keeps it pending, `discard` drops this
+  /// occurrence.
+  static Future<void> setInAppMessageHandler(InAppMessageHandler? handler) {
+    _listen();
+    _inAppHandler = handler;
+    return _call('setInAppMessageHandler', {'enabled': handler != null});
+  }
+
+  /// Offers the highest-priority pending message now, ignoring the minimum interval.
+  static Future<void> showNext() => _call('showNext');
+}

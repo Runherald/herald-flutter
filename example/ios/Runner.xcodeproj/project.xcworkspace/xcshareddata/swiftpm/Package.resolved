@@ -1,0 +1,14 @@
+{
+  "pins" : [
+    {
+      "identity" : "herald-ios",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/ender1311/herald-ios",
+      "state" : {
+        "revision" : "6f67ae91e7631ea60d8fdc9ecb4f81a4e286f29f",
+        "version" : "0.6.0"
+      }
+    }
+  ],
+  "version" : 2
+}
