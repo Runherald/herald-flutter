@@ -39,6 +39,9 @@ android {
         getByName("main") {
             java.srcDirs("src/main/kotlin")
         }
+        getByName("test") {
+            java.srcDirs("src/test/kotlin")
+        }
     }
 
     defaultConfig {
@@ -60,4 +63,5 @@ dependencies {
     api("com.github.ender1311.herald-android:herald-ui:$heraldAndroid")
     api("com.github.ender1311.herald-android:herald-fcm:$heraldAndroid")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    testImplementation("junit:junit:4.13.2")
 }

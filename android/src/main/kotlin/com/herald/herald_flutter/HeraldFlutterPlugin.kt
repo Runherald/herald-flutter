@@ -97,14 +97,11 @@ class HeraldFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
     /** A card the app logs by id; one no longer in the list (expired, dismissed, another user) is skipped. */
     private fun card(call: MethodCall): ContentCard? = Herald.contentCards.value.firstOrNull { it.id == call.arg<String>("id") }
 
-    // In-app messages: the Dart handler answers asynchronously, so a message is kept pending (LATER) while it
-    // decides; its answer is stored and the message offered again with showNext(). Main thread only.
-    private val answers = mutableMapOf<String, InAppDisplayDecision>()
-    private val asking = mutableSetOf<String>()
+    private val inApp = InAppAnswers()
 
     private val delegate = InAppMessageDelegate { message ->
-        answers.remove(message.id)?.let { return@InAppMessageDelegate it }
-        if (asking.add(message.id)) {
+        val (decision, ask) = inApp.offer(message.id)
+        if (ask) {
             val args = mapOf(
                 "id" to message.id,
                 "type" to message.type.name.lowercase(),
@@ -124,18 +121,11 @@ class HeraldFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
                 },
             )
         }
-        InAppDisplayDecision.LATER
+        decision
     }
 
     private fun answer(id: String, choice: String?) {
-        asking.remove(id)
-        val decision = when (choice) {
-            "later" -> return
-            "discard" -> InAppDisplayDecision.DISCARD
-            else -> InAppDisplayDecision.DISPLAY
-        }
-        answers[id] = decision
-        Herald.showNext()
+        if (inApp.reply(id, choice)) Herald.showNext()
     }
 
     // Push opens: the activity's launch intent and later ones.
@@ -188,6 +178,14 @@ class HeraldFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
             else -> LogLevel.DEBUG
         }
 
+        /** Whole numbers become Long, as on iOS, so Dart gets an int on both platforms. */
+        internal fun plain(v: Any?): Any? = when (v) {
+            is Double -> if (v % 1.0 == 0.0 && kotlin.math.abs(v) <= 9.007199254740992E15) v.toLong() else v
+            is Map<*, *> -> v.mapValues { plain(it.value) }
+            is List<*> -> v.map(::plain)
+            else -> v
+        }
+
         internal fun cardMap(c: ContentCard): Map<String, Any?> = mapOf(
             "id" to c.id,
             "type" to c.type.name.lowercase(),
@@ -196,7 +194,7 @@ class HeraldFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
             "cta" to c.cta,
             "imageUrl" to c.imageUrl,
             "url" to c.url,
-            "extras" to c.extras,
+            "extras" to plain(c.extras),
             "pinned" to c.pinned,
             "dismissible" to c.dismissible,
             "categories" to c.categories,
@@ -209,5 +207,31 @@ class HeraldFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
             "videoUrl" to c.videoUrl,
             "videoAutoplay" to c.videoAutoplay,
         )
+    }
+}
+
+/**
+ * The Dart in-app handler answers asynchronously: the first offer of a message asks Dart and keeps the message
+ * pending (LATER); the answer is stored and returned on the next offer (showNext). Main thread only.
+ */
+internal class InAppAnswers {
+    private val answers = mutableMapOf<String, InAppDisplayDecision>()
+    private val asking = mutableSetOf<String>()
+
+    /** The decision for this offer, and whether to ask Dart now (not while it is already deciding). */
+    fun offer(id: String): Pair<InAppDisplayDecision, Boolean> {
+        answers.remove(id)?.let { return it to false }
+        return InAppDisplayDecision.LATER to asking.add(id)
+    }
+
+    /** Records Dart's reply; true when the message should be offered again now. */
+    fun reply(id: String, choice: String?): Boolean {
+        asking.remove(id)
+        answers[id] = when (choice) {
+            "later" -> return false
+            "discard" -> InAppDisplayDecision.DISCARD
+            else -> InAppDisplayDecision.DISPLAY
+        }
+        return true
     }
 }

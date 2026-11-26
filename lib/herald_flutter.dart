@@ -1,6 +1,7 @@
 /// Herald for Flutter: a thin wrapper over the native Herald iOS and Android SDKs.
 ///
-/// Every call goes to the native SDK, which queues it, runs it in order and never throws. See README.md.
+/// Every call goes to the native SDK, which queues it and runs it in order. Calls throw a [PlatformException] only
+/// for the cases listed in README.md ("Errors").
 library;
 
 import 'dart:async';
@@ -165,7 +166,8 @@ class Herald {
 
   /// Starts the SDK and installs the native default in-app message views. Call once, early in `main()`.
   /// On Android, also call `Herald.configure` from your `Application.onCreate` (see README) so the SDK sees the
-  /// first activity; this call is then ignored there.
+  /// first activity and a launching push tap; this call, options included, is then ignored there.
+  /// Throws a [PlatformException] on iOS when [endpoint] isn't a URL.
   static Future<void> configure({
     required String appKey,
     required String endpoint,
@@ -234,11 +236,13 @@ class Herald {
   // Push
 
   /// Asks for notification permission and records the push subscription. iOS returns whether it was granted;
-  /// Android returns null (the native SDK reads the answer when the prompt closes).
+  /// Android returns null (the native SDK reads the answer when the prompt closes). iOS waits for the answer.
+  /// Throws a [PlatformException] on Android when no activity is attached.
   static Future<bool?> requestPushAuthorization() => _channel.invokeMethod<bool>('requestPushAuthorization');
 
   /// Only when another plugin owns push registration: an FCM token on Android, the APNs token as hex on iOS.
-  /// The plugin forwards tokens itself otherwise (see README).
+  /// The plugin forwards tokens itself otherwise (see README). Throws a [PlatformException] on iOS for a token
+  /// that isn't hex.
   static Future<void> setPushToken(String token) => _call('setPushToken', {'token': token});
 
   // Content cards

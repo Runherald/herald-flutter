@@ -3,11 +3,11 @@
 Flutter plugin for Herald. A thin wrapper over the native SDKs: iOS
 [herald-ios](https://github.com/ender1311/herald-ios) (Swift Package Manager) and Android
 [herald-android](https://github.com/ender1311/herald-android) (JitPack), version 0.6.0. Every call goes to the native
-SDK, which queues it, runs it in order and never throws. Guide: https://heraldsdk.com/docs/overview/install-flutter.
+SDK, which queues it and runs it in order (see Errors below for the calls that can throw). Guide: https://heraldsdk.com/docs/overview/install-flutter.
 
 ## Requirements
 
-- Flutter 3.24 or later with Swift Package Manager on for iOS (`flutter config --enable-swift-package-manager`).
+- Flutter 3.50 or later (Dart 3.14), with Swift Package Manager on for iOS (`flutter config --enable-swift-package-manager`).
   herald-ios ships no CocoaPods spec, so the plugin has no podspec.
 - iOS 16 (set the Runner's deployment target to 16.0). Android 8.0, API 26 (`minSdk = 26`).
 - Android: your `MainActivity` extends `FlutterFragmentActivity` (Herald's in-app views need a `ComponentActivity`).
@@ -36,15 +36,21 @@ allprojects {
 }
 ```
 
-and start the SDK from your `Application` class, so it sees the first activity (a Dart `configure` runs after it
-has started; the session and in-app messages would wait for the next time the app comes to the foreground). The Dart
-`Herald.configure` call is then ignored on Android, with a warning in the log:
+and start the SDK from your `Application` class, so it sees the first activity. A Dart `configure` runs after that
+activity has started, so a Dart-only start loses the push tap that launched the app, and the session and in-app
+messages wait until the app next comes to the foreground.
+
+On Android the native call wins: the Dart `Herald.configure` is then ignored, **options included** (one warning in
+logcat). Put the same options in the Kotlin call as in Dart:
 
 ```kotlin
 class MainApplication : Application() {
     override fun onCreate() {
         super.onCreate()
-        Herald.configure(this, "YOUR_APP_KEY", "https://YOUR_HERALD_HOST")
+        Herald.configure(
+            this, "YOUR_APP_KEY", "https://YOUR_HERALD_HOST",
+            HeraldOptions(deviceDataCollection = DeviceDataCollection.MINIMAL, logLevel = LogLevel.DEBUG),
+        )
     }
 }
 ```
@@ -84,7 +90,8 @@ The API mirrors the native names: `configure`, `identify`, `setUserToken`, `rese
 What the plugin does on its own:
 
 - Installs the native default in-app message views on `configure`; messages are drawn natively.
-- Push: on iOS it forwards the APNs token, push taps and sync pushes from the app delegate. On Android it brings in
+- Push: on iOS it forwards the APNs token, push taps and sync pushes from the app delegate, and shows a Herald push
+  that arrives while the app is open as a banner (other notifications are left to your other plugins). On Android it brings in
   `herald-fcm`, whose messaging service registers the FCM token and shows Herald pushes (the app needs Firebase set up
   with `google-services.json`), and it passes the activity's launch and new intents to
   `Herald.handleNotificationIntent`. If another plugin owns push (for example `firebase_messaging`), pass its token to
@@ -98,10 +105,24 @@ The in-app handler runs in Dart, so the native SDK keeps the message pending whi
 (`display`), keeps it pending (`later`) or drops this occurrence (`discard`). If a higher-priority message is waiting
 too, the native SDK offers that one first.
 
+## Errors
+
+Calls return once the native SDK has queued them. They throw a `PlatformException` only here:
+
+- iOS `configure` when `endpoint` isn't a URL, and iOS `setPushToken` when the token isn't hex (`bad_args`).
+  Android accepts both strings and the native SDK logs a bad value.
+- Android `requestPushAuthorization` when no activity is attached (`no_activity`). On iOS it waits for the answer to
+  the permission prompt.
+
+Card `extras` numbers: whole numbers arrive as `int` and others as `double` on both platforms.
+
 ## Develop
 
 ```bash
 flutter test          # Dart API against a mocked method channel
 flutter analyze
 cd example && flutter build apk --debug && flutter build ios --no-codesign --debug
+(cd example/android && ./gradlew :herald_flutter:testDebugUnitTest)   # Kotlin tests (after a build)
+(cd example/ios && xcodebuild test -workspace Runner.xcworkspace -scheme Runner \
+  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -only-testing:RunnerTests)   # Swift tests
 ```

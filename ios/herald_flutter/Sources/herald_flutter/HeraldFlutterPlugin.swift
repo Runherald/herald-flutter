@@ -113,8 +113,24 @@ public class HeraldFlutterPlugin: NSObject, FlutterPlugin {
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
-        // Other plugins complete pushes that aren't Herald's.
-        if Herald.shared.handleNotificationResponse(response) { completionHandler() }
+        Herald.shared.handleNotificationResponse(response)
+        completionHandler()
+    }
+
+    /// Shows a Herald push that arrives while the app is open as a banner, as the native iOS setup does. Other
+    /// notifications are left to the app's other plugins: answering for them here could override their choice.
+    public func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        if Self.isHeraldPush(notification.request.content.userInfo) { completionHandler([.banner, .list, .sound]) }
+    }
+
+    /// A Herald push carries a decision or message id; a sync push is silent and never shown.
+    static func isHeraldPush(_ userInfo: [AnyHashable: Any]) -> Bool {
+        guard userInfo["herald_sync"] as? String != "1" else { return false }
+        return ["nexus_decision_id", "herald_message_id"].contains { !((userInfo[$0] as? String) ?? "").isEmpty }
     }
 
     // Conversions
@@ -152,7 +168,8 @@ public class HeraldFlutterPlugin: NSObject, FlutterPlugin {
     static func plain(_ v: HeraldValue) -> Any {
         switch v {
         case let .string(s): return s
-        case let .number(n): return n
+        // Whole numbers become Int, as on Android, so Dart gets an int on both platforms.
+        case let .number(n): return n.rounded() == n && abs(n) <= 9_007_199_254_740_992 ? Int(n) : n
         case let .bool(b): return b
         case let .array(a): return a.map(plain)
         case let .object(o): return o.mapValues(plain)
@@ -200,19 +217,40 @@ public class HeraldFlutterPlugin: NSObject, FlutterPlugin {
     }
 }
 
-/// The Dart handler answers asynchronously, so a message stays pending (`later`) while it decides; its answer is
-/// stored and the message offered again with `showNext()`.
+/// The Dart in-app handler answers asynchronously: the first offer of a message asks Dart and keeps the message
+/// pending (`later`); the answer is stored and returned on the next offer (`showNext()`).
+struct InAppAnswers {
+    private var answers: [String: InAppMessageDisplayChoice] = [:]
+    private var asking: Set<String> = []
+
+    /// The choice for this offer, and whether to ask Dart now (not while it is already deciding).
+    mutating func offer(_ id: String) -> (choice: InAppMessageDisplayChoice, ask: Bool) {
+        if let answer = answers.removeValue(forKey: id) { return (answer, false) }
+        return (.later, asking.insert(id).inserted)
+    }
+
+    /// Records Dart's reply; true when the message should be offered again now.
+    mutating func reply(_ id: String, _ choice: String?) -> Bool {
+        asking.remove(id)
+        switch choice {
+        case "later": return false
+        case "discard": answers[id] = .discard
+        default: answers[id] = .display
+        }
+        return true
+    }
+}
+
 @MainActor
 final class InAppBridge: InAppMessageDelegate {
     private let channel: FlutterMethodChannel
-    private var answers: [String: InAppMessageDisplayChoice] = [:]
-    private var asking: Set<String> = []
+    private var answers = InAppAnswers()
 
     init(channel: FlutterMethodChannel) { self.channel = channel }
 
     func shouldDisplay(_ message: InAppMessage) -> InAppMessageDisplayChoice {
-        if let answer = answers.removeValue(forKey: message.id) { return answer }
-        guard asking.insert(message.id).inserted else { return .later }
+        let (choice, ask) = answers.offer(message.id)
+        guard ask else { return choice }
         let args: [String: Any] = [
             "id": message.id,
             "type": message.type.rawValue,
@@ -223,18 +261,10 @@ final class InAppBridge: InAppMessageDelegate {
             "decisionId": message.decisionId as Any,
         ]
         channel.invokeMethod("shouldDisplayInAppMessage", arguments: args) { [weak self] reply in
-            MainActor.assumeIsolated { self?.answer(message.id, reply as? String) }
+            MainActor.assumeIsolated {
+                if self?.answers.reply(message.id, reply as? String) == true { Herald.shared.showNext() }
+            }
         }
-        return .later
-    }
-
-    private func answer(_ id: String, _ choice: String?) {
-        asking.remove(id)
-        switch choice {
-        case "later": return
-        case "discard": answers[id] = .discard
-        default: answers[id] = .display
-        }
-        Herald.shared.showNext()
+        return choice
     }
 }

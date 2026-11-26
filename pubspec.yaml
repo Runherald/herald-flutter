@@ -6,7 +6,7 @@ publish_to: none # installed from git until Herald publishes it
 
 environment:
   sdk: ^3.14.0
-  flutter: '>=3.24.0'
+  flutter: '>=3.50.0'
 
 dependencies:
   flutter:
