@@ -57,6 +57,7 @@ class HeraldFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
             "setUserToken" -> Herald.setUserToken(call.arg("token"))
             "reset" -> Herald.reset()
             "heraldId" -> Herald.heraldId
+            "experience" -> Herald.experience(call.arg("key")!!)
             "track" -> Herald.track(call.arg("event")!!, call.arg("properties") ?: emptyMap(), call.arg("schemaVersion"))
             "screen" -> Herald.screen(call.arg("name")!!, call.arg("properties") ?: emptyMap())
             "trackPurchase" -> Herald.trackPurchase(

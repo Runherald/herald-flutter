@@ -52,6 +52,7 @@ public class HeraldFlutterPlugin: NSObject, FlutterPlugin {
         case "setUserToken": herald.setUserToken(args["token"] as? String)
         case "reset": herald.reset()
         case "heraldId": return result(herald.heraldId)
+        case "experience": return result(herald.experience(args["key"] as? String ?? "").map { Self.plain(.object($0)) })
         case "track": herald.track(args["event"] as? String ?? "", properties: props("properties"), schemaVersion: args["schemaVersion"] as? String)
         case "screen": herald.screen(args["name"] as? String ?? "", properties: props("properties"))
         case "trackPurchase":

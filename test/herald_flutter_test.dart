@@ -90,6 +90,10 @@ void main() {
   test('getters return the native values', () async {
     reply = '7K3M-9QXA';
     expect(await Herald.heraldId, '7K3M-9QXA');
+    reply = {'steps': 1};
+    expect(await Herald.experience('onboarding_flow'), {'steps': 1});
+    reply = null;
+    expect(await Herald.experience('unknown'), null);
     reply = true;
     expect(await Herald.isEnabled, true);
     reply = null;

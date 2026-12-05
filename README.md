@@ -82,7 +82,7 @@ Herald.contentCardsStream.listen((cards) { /* draw them; call logImpression / lo
 Herald.setInAppMessageHandler((message) => InAppMessageDisplayChoice.display);
 ```
 
-The API mirrors the native names: `configure`, `identify`, `setUserToken`, `reset`, `heraldId`, `track`, `screen`,
+The API mirrors the native names: `configure`, `identify`, `setUserToken`, `reset`, `heraldId`, `experience` (needs the native SDKs 0.7.0), `track`, `screen`,
 `trackPurchase`, `setAttribute`, `setAttributes`, `setEmail`, `setPhone`, `flush`, `setEnabled`, `isEnabled`,
 `wipeData`, `requestPushAuthorization`, `setPushToken`, `contentCards`, `contentCardsStream`, `refreshContentCards`,
 `logImpression`, `logClick`, `logDismissal`, `setInAppMessageHandler`, `showNext`.
