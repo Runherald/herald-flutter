@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import com.herald.fcm.HeraldMessagingService
+import com.herald.sdk.Banner
 import com.herald.sdk.ContentCard
 import com.herald.sdk.DeviceDataCollection
 import com.herald.sdk.Herald
@@ -83,6 +84,9 @@ class HeraldFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
             "logImpression" -> card(call)?.let(Herald::logImpression)
             "logClick" -> card(call)?.let(Herald::logClick)
             "logDismissal" -> card(call)?.let(Herald::logDismissal)
+            "banner" -> Herald.banner(call.arg("placement") ?: "")?.let(::bannerMap)
+            "logBannerImpression" -> banner(call)?.let(Herald::logImpression)
+            "logBannerClick" -> banner(call)?.let(Herald::logClick)
             "setInAppMessageHandler" -> {
                 Herald.inAppMessageDelegate = if (call.arg<Boolean>("enabled") == true) delegate else null
             }
@@ -96,6 +100,7 @@ class HeraldFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
 
     /** A card the app logs by id; one no longer in the list (expired, dismissed, another user) is skipped. */
     private fun card(call: MethodCall): ContentCard? = Herald.contentCards.value.firstOrNull { it.id == call.arg<String>("id") }
+    private fun banner(call: MethodCall): Banner? = Herald.banners.value.firstOrNull { it.id == call.arg<String>("id") }
 
     private val inApp = InAppAnswers()
 
@@ -185,6 +190,18 @@ class HeraldFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
             is List<*> -> v.map(::plain)
             else -> v
         }
+
+        internal fun bannerMap(b: Banner): Map<String, Any?> = mapOf(
+            "id" to b.id,
+            "placement" to b.placement,
+            "title" to b.title,
+            "body" to b.body,
+            "cta" to b.cta,
+            "imageUrl" to b.imageUrl,
+            "url" to b.url,
+            "expiresAt" to b.expiresAt,
+            "decisionId" to b.decisionId,
+        )
 
         internal fun cardMap(c: ContentCard): Map<String, Any?> = mapOf(
             "id" to c.id,

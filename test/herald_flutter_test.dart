@@ -116,6 +116,23 @@ void main() {
     ]);
   });
 
+  test('a banner is decoded, null without one, and logged by id', () async {
+    reply = {'id': 'b1', 'placement': 'home_top', 'title': 'Spring sale', 'cta': 'Shop', 'expiresAt': 1700000000000};
+    final banner = (await Herald.banner('home_top'))!;
+    expect(calls.single.method, 'banner');
+    expect(calls.single.arguments, {'placement': 'home_top'});
+    expect([banner.id, banner.placement, banner.title, banner.cta, banner.body], ['b1', 'home_top', 'Spring sale', 'Shop', null]);
+    expect(banner.expiresAt, DateTime.fromMillisecondsSinceEpoch(1700000000000));
+    reply = null;
+    expect(await Herald.banner('feed_top'), null);
+    await Herald.logBannerImpression(banner);
+    await Herald.logBannerClick(banner);
+    expect(calls.skip(2).map((c) => [c.method, c.arguments]), [
+      ['logBannerImpression', {'id': 'b1'}],
+      ['logBannerClick', {'id': 'b1'}],
+    ]);
+  });
+
   test('native card changes reach the stream', () async {
     await Herald.configure(appKey: 'k', endpoint: 'https://h.example');
     final next = Herald.contentCardsStream.first;

@@ -55,7 +55,7 @@ kotlin {
     }
 }
 
-val heraldAndroid = "0.6.0"
+val heraldAndroid = "0.7.0"
 
 // api: the app's own Kotlin can call the native SDK (configure in Application.onCreate, features not wrapped).
 dependencies {

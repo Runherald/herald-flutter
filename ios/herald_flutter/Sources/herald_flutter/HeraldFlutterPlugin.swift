@@ -37,6 +37,7 @@ public class HeraldFlutterPlugin: NSObject, FlutterPlugin {
         let herald = Herald.shared
         func props(_ key: String) -> [String: HeraldValue] { Self.object(args[key]) }
         func card() -> ContentCard? { herald.contentCards.cards.first { $0.id == args["id"] as? String } }
+        func banner() -> Banner? { herald.banners.banners.first { $0.id == args["id"] as? String } }
 
         switch call.method {
         case "configure":
@@ -82,6 +83,9 @@ public class HeraldFlutterPlugin: NSObject, FlutterPlugin {
         case "logImpression": if let c = card() { herald.logImpression(c) }
         case "logClick": if let c = card() { herald.logClick(c) }
         case "logDismissal": if let c = card() { herald.logDismissal(c) }
+        case "banner": return result(herald.banner(for: args["placement"] as? String ?? "").map(Self.bannerMap))
+        case "logBannerImpression": if let b = banner() { herald.logImpression(b) }
+        case "logBannerClick": if let b = banner() { herald.logClick(b) }
         case "setInAppMessageHandler": herald.inAppMessageDelegate = (args["enabled"] as? Bool ?? false) ? inApp : nil
         case "showNext": herald.showNext()
         default: return result(FlutterMethodNotImplemented)
@@ -178,6 +182,20 @@ public class HeraldFlutterPlugin: NSObject, FlutterPlugin {
     }
 
     static func millis(_ date: Date) -> Int64 { Int64((date.timeIntervalSince1970 * 1000).rounded()) }
+
+    static func bannerMap(_ b: Banner) -> [String: Any] {
+        [
+            "id": b.id,
+            "placement": b.placement,
+            "title": b.title as Any,
+            "body": b.body as Any,
+            "cta": b.cta as Any,
+            "imageUrl": b.imageUrl?.absoluteString as Any,
+            "url": b.url?.absoluteString as Any,
+            "expiresAt": b.expiresAt.map(millis) as Any,
+            "decisionId": b.decisionId as Any,
+        ]
+    }
 
     static func cardMap(_ c: ContentCard) -> [String: Any] {
         [

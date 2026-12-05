@@ -106,6 +106,28 @@ class ContentCard {
   final bool videoAutoplay;
 }
 
+/// The banner Herald picked for this person in one placement (Settings › Placements in the console).
+class Banner {
+  Banner.fromMap(Map<Object?, Object?> m)
+      : id = m['id'] as String,
+        placement = m['placement'] as String,
+        title = m['title'] as String?,
+        body = m['body'] as String?,
+        cta = m['cta'] as String?,
+        imageUrl = m['imageUrl'] as String?,
+        url = m['url'] as String?,
+        expiresAt = m['expiresAt'] == null ? null : DateTime.fromMillisecondsSinceEpoch(m['expiresAt'] as int),
+        decisionId = m['decisionId'] as String?;
+
+  final String id;
+
+  /// The placement key, such as `home_top`.
+  final String placement;
+  final String? title, body, cta, imageUrl, url;
+  final DateTime? expiresAt;
+  final String? decisionId;
+}
+
 /// An in-app message about to show, passed to the handler set with [Herald.setInAppMessageHandler].
 /// The native presenter draws it; this is what you need to decide.
 class InAppMessage {
@@ -261,6 +283,19 @@ class Herald {
   static Future<void> logClick(ContentCard card) => _call('logClick', {'id': card.id});
 
   static Future<void> logDismissal(ContentCard card) => _call('logDismissal', {'id': card.id});
+
+  // Banners
+
+  /// The banner for [placement] (such as `home_top`), or null when there is none for this person. Draw it yourself;
+  /// report what happened with [logBannerImpression] (once per showing) and [logBannerClick].
+  static Future<Banner?> banner(String placement) async {
+    final raw = await _channel.invokeMethod<Map<Object?, Object?>>('banner', {'placement': placement});
+    return raw == null ? null : Banner.fromMap(raw);
+  }
+
+  static Future<void> logBannerImpression(Banner banner) => _call('logBannerImpression', {'id': banner.id});
+
+  static Future<void> logBannerClick(Banner banner) => _call('logBannerClick', {'id': banner.id});
 
   // In-app messages
 
