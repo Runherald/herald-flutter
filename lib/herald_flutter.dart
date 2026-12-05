@@ -211,8 +211,8 @@ class Herald {
   /// The identified person's User ID (`XXXX-XXXX`), for a "Support ID" line. Null until known.
   static Future<String?> get heraldId => _channel.invokeMethod<String>('heraldId');
 
-  /// The signed-in person's value for an experience (for example `onboarding_flow`) from the last sync, or null: before
-  /// the first sync, for an unknown key, and for people who aren't signed in. Keep your own default then. Reading a
+  /// The person's value for an experience (for example `onboarding_flow`) from the last sync, or null: before
+  /// the first sync, for an unknown key. Keep your own default then. Reading a
   /// value reports `experience_viewed` once per session.
   static Future<Map<String, Object?>?> experience(String key) async =>
       (await _channel.invokeMethod<Map<Object?, Object?>>('experience', {'key': key}))?.cast<String, Object?>();
