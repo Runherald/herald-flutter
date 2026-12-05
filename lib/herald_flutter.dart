@@ -120,7 +120,7 @@ class InAppMessage {
 
   final String id;
 
-  /// `slideup`, `modal`, `full`, `html` or `survey`.
+  /// `slideup`, `modal`, `full`, `html`, `survey`, `screens` or `tooltip`.
   final String type;
   final int priority;
   final String? header, body, imageUrl, decisionId;
