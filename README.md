@@ -2,7 +2,7 @@
 
 Flutter plugin for Herald. A thin wrapper over the native SDKs: iOS
 [herald-ios](https://github.com/ender1311/herald-ios) (Swift Package Manager) and Android
-[herald-android](https://github.com/ender1311/herald-android) (JitPack), version 0.6.0. Every call goes to the native
+[herald-android](https://github.com/ender1311/herald-android) (JitPack), version 0.7.0. Every call goes to the native
 SDK, which queues it and runs it in order (see Errors below for the calls that can throw). Guide: https://heraldsdk.com/docs/overview/install-flutter.
 
 ## Requirements
