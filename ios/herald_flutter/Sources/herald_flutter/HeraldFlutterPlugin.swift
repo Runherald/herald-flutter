@@ -218,7 +218,11 @@ public class HeraldFlutterPlugin: NSObject, FlutterPlugin {
             "dismissed": c.dismissed,
             "decisionId": c.decisionId as Any,
             "videoUrl": c.videoUrl?.absoluteString as Any,
+            "videoPosterUrl": c.videoPosterUrl?.absoluteString as Any,
             "videoAutoplay": c.videoAutoplay,
+            "credit": c.credit.map {
+                ["name": $0.name, "profileUrl": $0.profileUrl?.absoluteString as Any, "sourceUrl": $0.sourceUrl?.absoluteString as Any] as [String: Any]
+            } as Any,
         ]
     }
 

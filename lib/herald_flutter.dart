@@ -38,7 +38,7 @@ class HeraldOptions {
   final Duration? flushInterval;
   final int? flushAt;
 
-  /// Android rounds session timeouts down to whole minutes.
+  /// Android rounds session timeouts up to whole minutes.
   final Duration? foregroundSessionTimeout;
   final Duration? backgroundSessionTimeout;
   final Duration? inAppMinimumInterval;
@@ -88,7 +88,9 @@ class ContentCard {
         dismissed = m['dismissed'] as bool? ?? false,
         decisionId = m['decisionId'] as String?,
         videoUrl = m['videoUrl'] as String?,
-        videoAutoplay = m['videoAutoplay'] as bool? ?? false;
+        videoPosterUrl = m['videoPosterUrl'] as String?,
+        videoAutoplay = m['videoAutoplay'] as bool? ?? false,
+        credit = m['credit'] == null ? null : MediaCredit.fromMap(m['credit'] as Map<Object?, Object?>);
 
   final String id;
 
@@ -102,8 +104,22 @@ class ContentCard {
   final DateTime? expiresAt;
   final bool viewed, clicked, dismissed;
   final String? decisionId;
-  final String? videoUrl;
+  final String? videoUrl, videoPosterUrl;
   final bool videoAutoplay;
+
+  /// Attribution for a stock photo or video; show it with the media.
+  final MediaCredit? credit;
+}
+
+/// Who made a stock photo or video, and where it came from.
+class MediaCredit {
+  MediaCredit.fromMap(Map<Object?, Object?> m)
+      : name = m['name'] as String,
+        profileUrl = m['profileUrl'] as String?,
+        sourceUrl = m['sourceUrl'] as String?;
+
+  final String name;
+  final String? profileUrl, sourceUrl;
 }
 
 /// The banner Herald picked for this person in one placement (Settings › Placements in the console).

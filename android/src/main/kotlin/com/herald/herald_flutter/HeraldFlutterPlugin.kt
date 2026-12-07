@@ -165,8 +165,8 @@ class HeraldFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
             (m["deviceDataCollection"] as? String)?.let { o = o.copy(deviceDataCollection = DeviceDataCollection.valueOf(it.uppercase())) }
             (m["flushInterval"] as? Number)?.let { o = o.copy(flushIntervalSeconds = it.toLong()) }
             (m["flushAt"] as? Number)?.let { o = o.copy(flushAt = it.toInt()) }
-            (m["foregroundSessionTimeout"] as? Number)?.let { o = o.copy(foregroundSessionTimeoutMinutes = it.toLong() / 60) }
-            (m["backgroundSessionTimeout"] as? Number)?.let { o = o.copy(backgroundSessionTimeoutMinutes = it.toLong() / 60) }
+            (m["foregroundSessionTimeout"] as? Number)?.let { o = o.copy(foregroundSessionTimeoutMinutes = minutes(it)) }
+            (m["backgroundSessionTimeout"] as? Number)?.let { o = o.copy(backgroundSessionTimeoutMinutes = minutes(it)) }
             (m["inAppMinimumInterval"] as? Number)?.let { o = o.copy(inAppMinimumIntervalSeconds = it.toLong()) }
             (m["logLevel"] as? String)?.let { o = o.copy(logLevel = logLevel(it)) }
             (m["trackLifecycleEvents"] as? Boolean)?.let { o = o.copy(trackLifecycleEvents = it) }
@@ -175,6 +175,9 @@ class HeraldFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
             (m["trackExternalPushes"] as? Boolean)?.let { o = o.copy(trackExternalPushes = it) }
             return o
         }
+
+        /** Seconds rounded up, as React Native does: flooring 1-59 s to 0 would end the session on every call. */
+        private fun minutes(seconds: Number) = kotlin.math.ceil(seconds.toDouble() / 60).toLong()
 
         private fun logLevel(name: String) = when (name) {
             "none" -> LogLevel.NONE
@@ -223,7 +226,9 @@ class HeraldFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
             "dismissed" to c.dismissed,
             "decisionId" to c.decisionId,
             "videoUrl" to c.videoUrl,
+            "videoPosterUrl" to c.videoPosterUrl,
             "videoAutoplay" to c.videoAutoplay,
+            "credit" to c.credit?.let { mapOf("name" to it.name, "profileUrl" to it.profileUrl, "sourceUrl" to it.sourceUrl) },
         )
     }
 }

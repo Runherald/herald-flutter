@@ -110,6 +110,7 @@ void main() {
     expect(cards.single.categories, ['news']);
     expect(cards.single.createdAt, DateTime.fromMillisecondsSinceEpoch(1700000000000));
     expect(cards.single.expiresAt, null);
+    expect(cards.single.credit, null);
     await Herald.logImpression(cards.single);
     await Herald.logClick(cards.single);
     await Herald.logDismissal(cards.single);
@@ -118,6 +119,21 @@ void main() {
       ['logClick', {'id': 'c1'}],
       ['logDismissal', {'id': 'c1'}],
     ]);
+  });
+
+  test('a card carries its video poster and media credit', () async {
+    reply = [
+      {
+        ...card('c3'),
+        'videoUrl': 'https://v.example/a.mp4',
+        'videoPosterUrl': 'https://i.example/a.jpg',
+        'videoAutoplay': true,
+        'credit': {'name': 'Ana', 'profileUrl': null, 'sourceUrl': 'https://s.example'},
+      },
+    ];
+    final c = (await Herald.contentCards).single;
+    expect([c.videoUrl, c.videoPosterUrl, c.videoAutoplay], ['https://v.example/a.mp4', 'https://i.example/a.jpg', true]);
+    expect([c.credit!.name, c.credit!.profileUrl, c.credit!.sourceUrl], ['Ana', null, 'https://s.example']);
   });
 
   test('a banner is decoded, null without one, and logged by id', () async {
