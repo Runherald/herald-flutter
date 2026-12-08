@@ -59,9 +59,9 @@ val heraldAndroid = "0.7.0"
 
 // api: the app's own Kotlin can call the native SDK (configure in Application.onCreate, features not wrapped).
 dependencies {
-    api("com.github.ender1311.herald-android:herald-core:$heraldAndroid")
-    api("com.github.ender1311.herald-android:herald-ui:$heraldAndroid")
-    api("com.github.ender1311.herald-android:herald-fcm:$heraldAndroid")
+    api("com.github.Runherald.herald-android:herald-core:$heraldAndroid")
+    api("com.github.Runherald.herald-android:herald-ui:$heraldAndroid")
+    api("com.github.Runherald.herald-android:herald-fcm:$heraldAndroid")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     testImplementation("junit:junit:4.13.2")
 }
