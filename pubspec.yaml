@@ -2,7 +2,7 @@ name: herald_flutter
 description: "Flutter plugin for Herald: a thin wrapper over the native Herald iOS and Android SDKs."
 version: 0.1.0
 homepage: https://heraldsdk.com/docs/overview/install-flutter
-publish_to: none # installed from git until Herald publishes it
+repository: https://github.com/Runherald/herald-flutter
 
 environment:
   sdk: ^3.14.0

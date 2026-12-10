@@ -14,14 +14,8 @@ SDK, which queues it and runs it in order (see Errors below for the calls that c
 
 ## Install
 
-Until it is on pub.dev, depend on it from git:
-
-```yaml
-dependencies:
-  herald_flutter:
-    git:
-      url: https://github.com/Runherald/herald-flutter.git
-      ref: 0.1.0
+```sh
+flutter pub add herald_flutter
 ```
 
 Android: add JitPack to `android/build.gradle.kts`:
