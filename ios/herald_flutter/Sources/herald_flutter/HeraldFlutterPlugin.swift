@@ -89,6 +89,12 @@ public class HeraldFlutterPlugin: NSObject, FlutterPlugin {
         case "logBannerClick": if let b = banner() { herald.logClick(b) }
         case "setInAppMessageHandler": herald.inAppMessageDelegate = (args["enabled"] as? Bool ?? false) ? inApp : nil
         case "showNext": herald.showNext()
+        case "registerAnchor":
+            guard let id = args["id"] as? String else { break }
+            func n(_ key: String) -> Double { (args[key] as? NSNumber)?.doubleValue ?? 0 }
+            // Flutter's logical pixels are iOS points, and the Flutter view fills the app's window.
+            AnchorProxies.set(id, CGRect(x: n("x"), y: n("y"), width: n("width"), height: n("height")))
+        case "unregisterAnchor": AnchorProxies.remove(args["id"] as? String ?? "")
         default: return result(FlutterMethodNotImplemented)
         }
         result(nil)
@@ -289,5 +295,33 @@ final class InAppBridge: InAppMessageDelegate {
             }
         }
         return choice
+    }
+}
+
+/// Invisible stand-ins for anchors that Flutter draws: laid over the app's window at the widget's rect, they never take
+/// touches, and HeraldUI's tooltip points at them through the native `registerAnchor`. Removing one takes the anchor
+/// off screen (the SDK holds it weakly and needs a window).
+@MainActor
+enum AnchorProxies {
+    private static var views: [String: UIView] = [:]
+
+    /// `frame` in window points.
+    static func set(_ id: String, _ frame: CGRect) {
+        guard let window = appWindow else { return }
+        let view = views[id] ?? UIView()
+        view.isUserInteractionEnabled = false
+        view.frame = frame
+        if view.superview !== window { window.addSubview(view) }
+        views[id] = view
+        // Every update: a tooltip that waited while the anchor was off screen is offered again.
+        Herald.registerAnchor(id, view)
+    }
+
+    static func remove(_ id: String) { views.removeValue(forKey: id)?.removeFromSuperview() }
+
+    /// The app's own window, not Herald's message overlay (one level above).
+    private static var appWindow: UIWindow? {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+            .first { $0.windowLevel == .normal && !$0.isHidden }
     }
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:herald_flutter/herald_flutter.dart';
 
@@ -169,5 +170,25 @@ void main() {
     await Herald.setInAppMessageHandler(null);
     expect(calls.last.arguments, {'enabled': false});
     expect(await fromNative('shouldDisplayInAppMessage', {'id': 'm', 'type': 'modal'}), 'display');
+  });
+
+  testWidgets('HeraldAnchor sends its rect once per move and unregisters on dispose', (tester) async {
+    Widget at(double top) => Directionality(
+          textDirection: TextDirection.ltr,
+          child: Stack(children: [
+            Positioned(left: 12, top: top, width: 96, height: 44, child: const HeraldAnchor(id: 'log-workout', child: SizedBox())),
+          ]),
+        );
+    await tester.pumpWidget(at(340));
+    await tester.pump(); // a second frame with nothing moved sends nothing
+    expect(calls.map((c) => [c.method, c.arguments]), [
+      ['registerAnchor', {'id': 'log-workout', 'x': 12.0, 'y': 340.0, 'width': 96.0, 'height': 44.0}],
+    ]);
+    await tester.pumpWidget(at(100));
+    await tester.pump();
+    expect(calls.last.arguments, {'id': 'log-workout', 'x': 12.0, 'y': 100.0, 'width': 96.0, 'height': 44.0});
+    await tester.pumpWidget(const SizedBox());
+    expect([calls.last.method, calls.last.arguments], ['unregisterAnchor', {'id': 'log-workout'}]);
+    expect(calls.length, 3);
   });
 }

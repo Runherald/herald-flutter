@@ -79,7 +79,8 @@ Herald.setInAppMessageHandler((message) => InAppMessageDisplayChoice.display);
 The API mirrors the native names: `configure`, `identify`, `setUserToken`, `reset`, `heraldId`, `experience` (needs the native SDKs 0.7.0), `track`, `screen`,
 `trackPurchase`, `setAttribute`, `setAttributes`, `setEmail`, `setPhone`, `flush`, `setEnabled`, `isEnabled`,
 `wipeData`, `requestPushAuthorization`, `setPushToken`, `contentCards`, `contentCardsStream`, `refreshContentCards`,
-`logImpression`, `logClick`, `logDismissal`, `setInAppMessageHandler`, `showNext`.
+`logImpression`, `logClick`, `logDismissal`, `setInAppMessageHandler`, `showNext`, and a `HeraldAnchor(id:, child:)`
+widget for tooltip anchors.
 
 What the plugin does on its own:
 
@@ -98,6 +99,9 @@ consent, location, external pushes, custom in-app presenters and themes, the nat
 The in-app handler runs in Dart, so the native SDK keeps the message pending while it decides, then shows it
 (`display`), keeps it pending (`later`) or drops this occurrence (`discard`). If a higher-priority message is waiting
 too, the native SDK offers that one first.
+
+`HeraldAnchor` checks its rect after each frame and, when it moved, the plugin lays an invisible view that never takes
+touches over the window at that rect and registers it with the native `registerAnchor`; dispose removes it.
 
 ## Errors
 

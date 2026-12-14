@@ -7,6 +7,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 
 /// Which device data tiers are sent.
 enum DeviceDataCollection { standard, minimal }
@@ -332,4 +333,65 @@ class Herald {
 
   /// Offers the highest-priority pending message now, ignoring the minimum interval.
   static Future<void> showNext() => _call('showNext');
+}
+
+/// Marks [child] as the anchor [id] that tooltip messages point at (for example `'log-workout'`). While it is
+/// mounted, the native SDK keeps an invisible stand-in that never takes touches over the app at [child]'s rect;
+/// after each frame the rect is checked and sent again only when it moved. Dispose removes the anchor.
+class HeraldAnchor extends StatefulWidget {
+  const HeraldAnchor({super.key, required this.id, required this.child});
+
+  final String id;
+  final Widget child;
+
+  @override
+  State<HeraldAnchor> createState() => _HeraldAnchorState();
+}
+
+class _HeraldAnchorState extends State<HeraldAnchor> {
+  Rect? _sent;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback(_check);
+  }
+
+  // Runs once per drawn frame (it doesn't ask for frames): a scroll or animation moves the stand-in along.
+  void _check(Duration _) {
+    if (!mounted) return;
+    final box = context.findRenderObject();
+    if (box is RenderBox && box.hasSize) {
+      // Logical pixels from the top left of the Flutter view: iOS points; Android multiplies by the density.
+      final rect = box.localToGlobal(Offset.zero) & box.size;
+      if (rect != _sent) {
+        _sent = rect;
+        Herald._call('registerAnchor', {
+          'id': widget.id,
+          'x': rect.left,
+          'y': rect.top,
+          'width': rect.width,
+          'height': rect.height,
+        });
+      }
+    }
+    WidgetsBinding.instance.addPostFrameCallback(_check);
+  }
+
+  @override
+  void didUpdateWidget(HeraldAnchor old) {
+    super.didUpdateWidget(old);
+    if (old.id == widget.id) return;
+    Herald._call('unregisterAnchor', {'id': old.id});
+    _sent = null;
+  }
+
+  @override
+  void dispose() {
+    Herald._call('unregisterAnchor', {'id': widget.id});
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

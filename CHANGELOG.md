@@ -1,5 +1,9 @@
 ## Unreleased
 
+### Added
+
+- `HeraldAnchor(id: 'log-workout', child: ...)` registers its child as a tooltip anchor (moved after each frame it changed, removed on dispose), through an invisible stand-in view over the window on iOS and Android. Before, tooltip campaigns never showed in Flutter apps.
+
 ### Changed
 
 - iOS: the `herald-ios` Swift package is pinned to `.upToNextMinor(from: "0.7.0")` instead of `from: "0.7.0"`, so a 0.8 release (which may break on 0.x) is never picked up without a plugin update.

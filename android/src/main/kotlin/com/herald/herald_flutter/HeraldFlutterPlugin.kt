@@ -3,6 +3,9 @@ package com.herald.herald_flutter
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import com.herald.fcm.HeraldMessagingService
 import com.herald.sdk.Banner
 import com.herald.sdk.ContentCard
@@ -13,6 +16,7 @@ import com.herald.sdk.InAppDisplayDecision
 import com.herald.sdk.InAppMessageDelegate
 import com.herald.sdk.LogLevel
 import com.herald.ui.HeraldInAppPresenter
+import com.herald.ui.registerAnchor
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
@@ -24,6 +28,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /** Forwards the Dart API to the native Herald SDK (herald-core, herald-ui, herald-fcm). */
 class HeraldFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware, PluginRegistry.NewIntentListener {
@@ -92,6 +97,12 @@ class HeraldFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
                 Herald.inAppMessageDelegate = if (call.arg<Boolean>("enabled") == true) delegate else null
             }
             "showNext" -> Herald.showNext()
+            "registerAnchor" -> activity?.let {
+                fun n(key: String) = call.arg<Number>(key)?.toDouble() ?: 0.0
+                // Flutter's logical pixels are dp, and the Flutter view fills the window.
+                AnchorProxies.set(it, call.arg("id")!!, pixels(n("x"), n("y"), n("width"), n("height"), it.resources.displayMetrics.density))
+            }
+            "unregisterAnchor" -> AnchorProxies.remove(call.arg("id")!!)
             else -> return result.notImplemented()
         }
         result.success(reply.takeUnless { it == Unit })
@@ -160,6 +171,10 @@ class HeraldFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
     }
 
     companion object {
+        /** A window rect in dp as pixels: left, top, width, height. */
+        internal fun pixels(x: Double, y: Double, width: Double, height: Double, density: Float): IntArray =
+            doubleArrayOf(x, y, width, height).map { (it * density).roundToInt() }.toIntArray()
+
         internal fun options(m: Map<String, Any?>): HeraldOptions {
             var o = HeraldOptions()
             (m["deviceDataCollection"] as? String)?.let { o = o.copy(deviceDataCollection = DeviceDataCollection.valueOf(it.uppercase())) }
@@ -256,5 +271,35 @@ internal class InAppAnswers {
             else -> InAppDisplayDecision.DISPLAY
         }
         return true
+    }
+}
+
+/**
+ * Invisible stand-ins for anchors that Flutter draws: laid over the window at the widget's rect, they never take
+ * touches or TalkBack focus, and herald-ui's tooltip points at them through the native `registerAnchor`. Removing one
+ * takes the anchor off screen. Main thread only.
+ */
+internal object AnchorProxies {
+    private val views = mutableMapOf<String, View>()
+
+    /** [bounds] in window pixels: left, top, width, height. */
+    fun set(activity: Activity, id: String, bounds: IntArray) {
+        val decor = activity.window.decorView as ViewGroup
+        val params = FrameLayout.LayoutParams(bounds[2], bounds[3]).apply { leftMargin = bounds[0]; topMargin = bounds[1] }
+        val view = views[id]?.takeIf { it.parent === decor }
+        if (view != null) {
+            view.layoutParams = params
+        } else {
+            remove(id) // left on another activity's window
+            val proxy = View(activity).apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
+            decor.addView(proxy, params)
+            views[id] = proxy
+        }
+        // Every update: a tooltip that waited while the anchor was off screen is offered again.
+        Herald.registerAnchor(id, views.getValue(id))
+    }
+
+    fun remove(id: String) {
+        views.remove(id)?.let { (it.parent as? ViewGroup)?.removeView(it) }
     }
 }

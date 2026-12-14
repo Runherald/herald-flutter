@@ -13,6 +13,12 @@ class InAppAnswersTest {
     private val later = InAppDisplayDecision.LATER
 
     @Test
+    fun anchorRectInLogicalPixelsBecomesWindowPixels() {
+        val px = HeraldFlutterPlugin.pixels(12.0, 340.5, 96.0, 44.0, 2.75f)
+        assertEquals(listOf(33, 936, 264, 121), px.toList())
+    }
+
+    @Test
     fun firstOfferAsksOnceAndWaits() {
         val a = InAppAnswers()
         assertEquals(later to true, a.offer("m"))
