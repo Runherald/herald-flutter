@@ -3,6 +3,7 @@ package com.herald.herald_flutter
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -17,6 +18,7 @@ import com.herald.sdk.InAppMessageDelegate
 import com.herald.sdk.LogLevel
 import com.herald.ui.HeraldInAppPresenter
 import com.herald.ui.registerAnchor
+import io.flutter.embedding.android.FlutterView
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
@@ -97,10 +99,12 @@ class HeraldFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
                 Herald.inAppMessageDelegate = if (call.arg<Boolean>("enabled") == true) delegate else null
             }
             "showNext" -> Herald.showNext()
-            "registerAnchor" -> activity?.let {
+            // True once placed: Dart sends the rect again otherwise. Without an activity it is placed on attach.
+            "registerAnchor" -> {
                 fun n(key: String) = call.arg<Number>(key)?.toDouble() ?: 0.0
-                // Flutter's logical pixels are dp, and the Flutter view fills the window.
-                AnchorProxies.set(it, call.arg("id")!!, pixels(n("x"), n("y"), n("width"), n("height"), it.resources.displayMetrics.density))
+                // Flutter's logical pixels are dp from the Flutter view's top left.
+                val rect = pixels(n("x"), n("y"), n("width"), n("height"), context.resources.displayMetrics.density)
+                AnchorProxies.set(activity, call.arg("id")!!, rect)
             }
             "unregisterAnchor" -> AnchorProxies.remove(call.arg("id")!!)
             else -> return result.notImplemented()
@@ -151,6 +155,7 @@ class HeraldFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
         this.binding = binding
         activity = binding.activity
         binding.addOnNewIntentListener(this)
+        AnchorProxies.reattach(binding.activity)
         Herald.handleNotificationIntent(binding.activity.intent)
     }
 
@@ -160,6 +165,7 @@ class HeraldFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
         binding?.removeOnNewIntentListener(this)
         binding = null
         activity = null
+        AnchorProxies.detach() // don't hold the old activity's views; reattach puts them back
     }
 
     override fun onDetachedFromActivityForConfigChanges() = onDetachedFromActivity()
@@ -168,6 +174,7 @@ class HeraldFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Acti
         this.binding = binding
         activity = binding.activity
         binding.addOnNewIntentListener(this)
+        AnchorProxies.reattach(binding.activity)
     }
 
     companion object {
@@ -281,25 +288,54 @@ internal class InAppAnswers {
  */
 internal object AnchorProxies {
     private val views = mutableMapOf<String, View>()
+    /** Each anchor's last rect, so a new activity (the engine survived) gets its stand-ins back. */
+    private val bounds = mutableMapOf<String, IntArray>()
 
-    /** [bounds] in window pixels: left, top, width, height. */
-    fun set(activity: Activity, id: String, bounds: IntArray) {
+    /** [rect] in pixels from the Flutter view's top left: left, top, width, height. False when there is no activity yet. */
+    fun set(activity: Activity?, id: String, rect: IntArray): Boolean {
+        bounds[id] = rect
+        if (activity == null) return false
         val decor = activity.window.decorView as ViewGroup
-        val params = FrameLayout.LayoutParams(bounds[2], bounds[3]).apply { leftMargin = bounds[0]; topMargin = bounds[1] }
+        val origin = flutterView(decor) ?: activity.findViewById(android.R.id.content)
+        val at = IntArray(2).also(origin::getLocationInWindow)
+        val params = params(rect, at[0], at[1])
         val view = views[id]?.takeIf { it.parent === decor }
         if (view != null) {
             view.layoutParams = params
         } else {
-            remove(id) // left on another activity's window
+            drop(id) // left on another activity's window
             val proxy = View(activity).apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
             decor.addView(proxy, params)
             views[id] = proxy
         }
         // Every update: a tooltip that waited while the anchor was off screen is offered again.
         Herald.registerAnchor(id, views.getValue(id))
+        return true
     }
 
     fun remove(id: String) {
+        bounds.remove(id)
+        drop(id)
+    }
+
+    fun detach() = views.keys.toList().forEach(::drop)
+
+    fun reattach(activity: Activity) {
+        // After layout, so the Flutter view's place in the window is known.
+        activity.window.decorView.post { bounds.toMap().forEach { (id, rect) -> set(activity, id, rect) } }
+    }
+
+    private fun drop(id: String) {
         views.remove(id)?.let { (it.parent as? ViewGroup)?.removeView(it) }
+    }
+
+    private fun flutterView(view: View): View? = view as? FlutterView
+        ?: (view as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { flutterView(g.getChildAt(it)) } }
+
+    /** On the decor view at the window's top left. LEFT, not START: START would put it at the right edge in a right-to-left layout. */
+    fun params(rect: IntArray, originX: Int, originY: Int) = FrameLayout.LayoutParams(rect[2], rect[3]).apply {
+        gravity = Gravity.TOP or Gravity.LEFT
+        leftMargin = originX + rect[0]
+        topMargin = originY + rect[1]
     }
 }

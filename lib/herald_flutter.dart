@@ -337,7 +337,8 @@ class Herald {
 
 /// Marks [child] as the anchor [id] that tooltip messages point at (for example `'log-workout'`). While it is
 /// mounted, the native SDK keeps an invisible stand-in that never takes touches over the app at [child]'s rect;
-/// after each frame the rect is checked and sent again only when it moved. Dispose removes the anchor.
+/// after each frame the rect is checked and sent again only when it moved. Dispose removes the anchor. Use each id
+/// once on screen, and only on the visible route: a route covered by another one stays mounted, and so does its anchor.
 class HeraldAnchor extends StatefulWidget {
   const HeraldAnchor({super.key, required this.id, required this.child});
 
@@ -366,13 +367,16 @@ class _HeraldAnchorState extends State<HeraldAnchor> {
       final rect = box.localToGlobal(Offset.zero) & box.size;
       if (rect != _sent) {
         _sent = rect;
-        Herald._call('registerAnchor', {
+        Herald._channel.invokeMethod<bool>('registerAnchor', {
           'id': widget.id,
           'x': rect.left,
           'y': rect.top,
           'width': rect.width,
           'height': rect.height,
-        });
+        }).then((placed) {
+          // Not placed (no activity or window yet): send it again after the next frame.
+          if (placed != true && _sent == rect) _sent = null;
+        }, onError: (Object _) {}); // no plugin, as in an app's own widget tests
       }
     }
     WidgetsBinding.instance.addPostFrameCallback(_check);
@@ -382,13 +386,13 @@ class _HeraldAnchorState extends State<HeraldAnchor> {
   void didUpdateWidget(HeraldAnchor old) {
     super.didUpdateWidget(old);
     if (old.id == widget.id) return;
-    Herald._call('unregisterAnchor', {'id': old.id});
+    Herald._call('unregisterAnchor', {'id': old.id}).catchError((Object _) {});
     _sent = null;
   }
 
   @override
   void dispose() {
-    Herald._call('unregisterAnchor', {'id': widget.id});
+    Herald._call('unregisterAnchor', {'id': widget.id}).catchError((Object _) {});
     super.dispose();
   }
 

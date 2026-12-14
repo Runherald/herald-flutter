@@ -47,6 +47,9 @@ android {
     defaultConfig {
         minSdk = 26
     }
+
+    // AnchorProxies.params builds a LayoutParams in a plain JVM test.
+    testOptions { unitTests.isReturnDefaultValues = true }
 }
 
 kotlin {

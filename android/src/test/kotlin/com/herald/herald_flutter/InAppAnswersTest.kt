@@ -19,6 +19,15 @@ class InAppAnswersTest {
     }
 
     @Test
+    fun anchorProxySitsAtTheFlutterViewOffsetFromTheLeftEvenInRtl() {
+        // A Flutter view 63 px below the window's top and 0 px from its left.
+        val p = AnchorProxies.params(intArrayOf(33, 936, 264, 121), 0, 63)
+        assertEquals(android.view.Gravity.TOP or android.view.Gravity.LEFT, p.gravity)
+        assertEquals(33, p.leftMargin)
+        assertEquals(999, p.topMargin)
+    }
+
+    @Test
     fun firstOfferAsksOnceAndWaits() {
         val a = InAppAnswers()
         assertEquals(later to true, a.offer("m"))

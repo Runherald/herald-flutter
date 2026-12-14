@@ -179,6 +179,7 @@ void main() {
             Positioned(left: 12, top: top, width: 96, height: 44, child: const HeraldAnchor(id: 'log-workout', child: SizedBox())),
           ]),
         );
+    reply = true; // placed
     await tester.pumpWidget(at(340));
     await tester.pump(); // a second frame with nothing moved sends nothing
     expect(calls.map((c) => [c.method, c.arguments]), [
@@ -190,5 +191,28 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     expect([calls.last.method, calls.last.arguments], ['unregisterAnchor', {'id': 'log-workout'}]);
     expect(calls.length, 3);
+  });
+
+  testWidgets('HeraldAnchor sends again when native could not place it', (tester) async {
+    reply = false; // no activity or window yet
+    final anchor = Directionality(
+      textDirection: TextDirection.ltr,
+      child: const Center(child: SizedBox(width: 10, height: 10, child: HeraldAnchor(id: 'a', child: SizedBox()))),
+    );
+    // idle() lets the channel's answer arrive; scheduleFrame() stands in for the app's next frame.
+    Future<void> nextFrame() async {
+      await tester.idle();
+      tester.binding.scheduleFrame();
+      await tester.pump();
+    }
+
+    await tester.pumpWidget(anchor);
+    await nextFrame();
+    expect(calls.length, 2); // native answered false: sent again on the next frame
+    reply = true;
+    await nextFrame();
+    await nextFrame();
+    await nextFrame();
+    expect(calls.length, 3); // placed: not sent again
   });
 }

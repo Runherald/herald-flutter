@@ -8,6 +8,8 @@ import UserNotifications
 public class HeraldFlutterPlugin: NSObject, FlutterPlugin {
     private let channel: FlutterMethodChannel
     private let inApp: InAppBridge
+    /// For the Flutter view, which anchor rects are relative to.
+    private weak var registrar: FlutterPluginRegistrar?
 
     init(channel: FlutterMethodChannel) {
         self.channel = channel
@@ -17,6 +19,7 @@ public class HeraldFlutterPlugin: NSObject, FlutterPlugin {
     public static func register(with registrar: FlutterPluginRegistrar) {
         let channel = FlutterMethodChannel(name: "herald_flutter", binaryMessenger: registrar.messenger())
         let instance = HeraldFlutterPlugin(channel: channel)
+        instance.registrar = registrar
         registrar.addMethodCallDelegate(instance, channel: channel)
         registrar.addApplicationDelegate(instance)
         Task { @MainActor in
@@ -90,10 +93,15 @@ public class HeraldFlutterPlugin: NSObject, FlutterPlugin {
         case "setInAppMessageHandler": herald.inAppMessageDelegate = (args["enabled"] as? Bool ?? false) ? inApp : nil
         case "showNext": herald.showNext()
         case "registerAnchor":
-            guard let id = args["id"] as? String else { break }
+            // True once placed: Dart sends the rect again otherwise.
+            guard let id = args["id"] as? String, let host = registrar?.viewController?.view, let window = host.window else {
+                return result(false)
+            }
             func n(_ key: String) -> Double { (args[key] as? NSNumber)?.doubleValue ?? 0 }
-            // Flutter's logical pixels are iOS points, and the Flutter view fills the app's window.
-            AnchorProxies.set(id, CGRect(x: n("x"), y: n("y"), width: n("width"), height: n("height")))
+            // Flutter's logical pixels are points from the Flutter view's top left.
+            let rect = CGRect(x: n("x"), y: n("y"), width: n("width"), height: n("height"))
+            AnchorProxies.set(id, host.convert(rect, to: window), in: window)
+            return result(true)
         case "unregisterAnchor": AnchorProxies.remove(args["id"] as? String ?? "")
         default: return result(FlutterMethodNotImplemented)
         }
@@ -305,9 +313,8 @@ final class InAppBridge: InAppMessageDelegate {
 enum AnchorProxies {
     private static var views: [String: UIView] = [:]
 
-    /// `frame` in window points.
-    static func set(_ id: String, _ frame: CGRect) {
-        guard let window = appWindow else { return }
+    /// `frame` in `window`'s points.
+    static func set(_ id: String, _ frame: CGRect, in window: UIWindow) {
         let view = views[id] ?? UIView()
         view.isUserInteractionEnabled = false
         view.frame = frame
@@ -318,10 +325,4 @@ enum AnchorProxies {
     }
 
     static func remove(_ id: String) { views.removeValue(forKey: id)?.removeFromSuperview() }
-
-    /// The app's own window, not Herald's message overlay (one level above).
-    private static var appWindow: UIWindow? {
-        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
-            .first { $0.windowLevel == .normal && !$0.isHidden }
-    }
 }
