@@ -12,7 +12,7 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "FlutterFramework", path: "../FlutterFramework"),
-        .package(url: "https://github.com/Runherald/herald-ios", .upToNextMinor(from: "0.7.0")),
+        .package(url: "https://github.com/Runherald/herald-ios", .upToNextMinor(from: "0.8.0")),
     ],
     targets: [
         .target(
