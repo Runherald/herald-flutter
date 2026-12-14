@@ -1,3 +1,9 @@
+## Unreleased
+
+### Changed
+
+- iOS: the `herald-ios` Swift package is pinned to `.upToNextMinor(from: "0.7.0")` instead of `from: "0.7.0"`, so a 0.8 release (which may break on 0.x) is never picked up without a plugin update.
+
 ## 0.1.0
 
 Released 2026-12-08. On pub.dev since 2026-12-09. First version: wraps the native Herald SDKs 0.7.0 (iOS through Swift Package Manager, Android through JitPack). Banners: `Herald.banner(placement)`, `logBannerImpression` and `logBannerClick` (data only; draw it yourself).
