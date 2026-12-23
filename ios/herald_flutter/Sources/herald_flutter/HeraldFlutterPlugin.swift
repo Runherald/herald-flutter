@@ -132,8 +132,8 @@ public class HeraldFlutterPlugin: NSObject, FlutterPlugin {
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
-        Herald.shared.handleNotificationResponse(response)
-        completionHandler()
+        // Flutter hands every plugin the same handler: answer only for Herald's own taps.
+        if Herald.shared.handleNotificationResponse(response) { completionHandler() }
     }
 
     /// Shows a Herald push that arrives while the app is open as a banner, as the native iOS setup does. Other
