@@ -3,10 +3,10 @@
     {
       "identity" : "herald-ios",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/ender1311/herald-ios",
+      "location" : "https://github.com/Runherald/herald-ios",
       "state" : {
-        "revision" : "6f67ae91e7631ea60d8fdc9ecb4f81a4e286f29f",
-        "version" : "0.6.0"
+        "revision" : "39f34d0a163428fe54150e1aae401740fc55655e",
+        "version" : "0.8.2"
       }
     }
   ],
